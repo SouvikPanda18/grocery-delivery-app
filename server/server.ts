@@ -6,7 +6,7 @@ import productRouter from "./routes/productRoutes.js";
 import uploadRouter from "./routes/uploadRoutes.js";
 import orderRouter from "./routes/orderRoutes.js";
 import { serve } from "inngest/express";
-import { inngest, functions } from "./inngest/index.ts";
+import { inngest, functions } from "./inngest/index.js"
 
 
 const app = express();
