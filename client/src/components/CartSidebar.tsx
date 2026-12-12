@@ -1,4 +1,3 @@
-
 import { useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import {
@@ -39,7 +38,6 @@ const CartSidebar = () => {
 
       {/* Cart sidebar */}
       <div className="fixed right-0 top-0 h-full w-full max-w-md bg-white z-50 shadow-2xl flex flex-col animate-slide-in-right">
-
         {/* Header */}
         <div className="flex items-center justify-between p-5 border-b border-app-border">
           <div className="flex items-center gap-2">
@@ -65,9 +63,7 @@ const CartSidebar = () => {
           {items.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full text-center">
               <ShoppingBagIcon className="size-16 text-app-border mb-4" />
-              <h3 className="text-lg font-medium mb-1">
-                Your cart is empty
-              </h3>
+              <h3 className="text-lg font-medium mb-1">Your cart is empty</h3>
               <p className="text-sm text-app-text-light">
                 Add some products to get started.
               </p>
@@ -75,7 +71,7 @@ const CartSidebar = () => {
           ) : (
             items.map((item) => (
               <div
-                key={item.product._id}
+                key={item.product.id}
                 className="flex gap-3 bg-app-cream/60 rounded-xl p-3"
               >
                 <img
@@ -90,7 +86,8 @@ const CartSidebar = () => {
                   </h4>
 
                   <p className="text-xs text-app-text-light">
-                    {currency}{item.product.price.toFixed(2)} / {item.product.unit}
+                    {currency}
+                    {item.product.price.toFixed(2)} / {item.product.unit}
                   </p>
 
                   <div className="flex items-center justify-between mt-2">
@@ -98,7 +95,7 @@ const CartSidebar = () => {
                     <div className="flex items-center gap-1.5">
                       <button
                         onClick={() =>
-                          updateQuantity(item.product._id, item.quantity - 1)
+                          updateQuantity(item.product.id, item.quantity - 1)
                         }
                         className="size-7 rounded-lg bg-white border border-app-border flex items-center justify-center"
                         aria-label="Decrease quantity"
@@ -112,7 +109,7 @@ const CartSidebar = () => {
 
                       <button
                         onClick={() =>
-                          updateQuantity(item.product._id, item.quantity + 1)
+                          updateQuantity(item.product.id, item.quantity + 1)
                         }
                         className="size-7 rounded-lg bg-white border border-app-border flex items-center justify-center"
                         aria-label="Increase quantity"
@@ -129,7 +126,7 @@ const CartSidebar = () => {
                       </span>
 
                       <button
-                        onClick={() => removeFromCart(item.product._id)}
+                        onClick={() => removeFromCart(item.product.id)}
                         className="p-1 text-app-text-light hover:text-app-error transition-colors"
                         aria-label="Remove item"
                       >
@@ -149,7 +146,8 @@ const CartSidebar = () => {
             <div className="flex justify-between text-sm">
               <span className="text-app-text-light">Subtotal</span>
               <span className="font-medium">
-                {currency}{cartTotal.toFixed(2)}
+                {currency}
+                {cartTotal.toFixed(2)}
               </span>
             </div>
 
@@ -172,7 +170,10 @@ const CartSidebar = () => {
 
             <div className="flex justify-between text-base font-semibold border-t border-app-border pt-3">
               <span>Total</span>
-              <span>{currency}{grandTotal.toFixed(2)}</span>
+              <span>
+                {currency}
+                {grandTotal.toFixed(2)}
+              </span>
             </div>
 
             <button
