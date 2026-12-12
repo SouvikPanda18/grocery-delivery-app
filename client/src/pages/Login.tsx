@@ -15,7 +15,7 @@ const Login = () => {
 
     const {login , register} = useAuth()
 
-    const handleSubmit = async(e:React.SubmitEvent)=>{
+    const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
          e.preventDefault();
          setLoading(true);
          try {
@@ -26,7 +26,7 @@ const Login = () => {
             await register(name , email, password)
           }
          } catch (error : any) {
-          toast.error(error.response?.date?.message || error?.message);
+          toast.error(error.response?.data?.message || error?.message);
          }finally{
           setLoading(false)
          }
