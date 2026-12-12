@@ -3,6 +3,7 @@ import type { Address } from "../types";
 import api from "../config/api";
 import { useAuth } from "../context/AuthContext";
 import toast from "react-hot-toast";
+import axios from "axios";
 
 interface AddressCardProps {
   addr: Address;
@@ -24,9 +25,13 @@ const AddressCard = ({
       setAddresses(data.addresses);
       updateUser({addresses : data.addresses})
       toast.success('Address removed')
-    } catch (error:any) {
-      toast.error(error.respose?.data?.message || error?.message)
-    }
+    } catch (error: unknown) {
+  if (axios.isAxiosError(error)) {
+    toast.error(error.response?.data?.message || error.message);
+  } else {
+    toast.error("Something went wrong");
+  }
+}
   };
   return (
     <div
