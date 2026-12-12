@@ -228,7 +228,6 @@ const Products = () => {
               <FilterPannel
                 categories={categoriesData}
                 category={category}
-                organic={organic}
                 minPrice={minPrice}
                 maxPrice={maxPrice}
                 updateFilter={updateFilter}
