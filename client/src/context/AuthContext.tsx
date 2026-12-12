@@ -37,21 +37,30 @@ export function AuthProvider({children} : {children : ReactNode}){
         setLoading(false)
     },[])
 
-    const login = async(email : string , password : string)=>{
-        try{
-            const {data} = await api.post('/auth/login' , {email,password})
-            setUser(data.user)
-            setToken(data.token)
-            localStorage.setItem("auth_token" , data.token)
-            localStorage.setItem("auth_user" , JSON.stringify(data.user))
-            toast.success("Login successfull")
-            navigate('/')
-            
-        }catch(error: any){
-            toast.error(error?.response?.data?.message || error?.message)
+    
+const login = async(email: string, password: string) => {
+    try {
+        const { data } = await api.post('/auth/login', { email, password })
 
+        setUser(data.user)
+        setToken(data.token)
+
+        localStorage.setItem("auth_token", data.token)
+        localStorage.setItem("auth_user", JSON.stringify(data.user))
+
+        toast.success("Login successful")
+
+        if (data.user.role === "admin") {
+            navigate('/admin')
+        } else {
+            navigate('/')
         }
+
+    } catch (error: any) {
+        toast.error(error?.response?.data?.message || error?.message)
     }
+}
+
 
      const register = async(name : string , email : string , password : string)=>{
         try{
