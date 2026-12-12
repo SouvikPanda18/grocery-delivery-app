@@ -3,96 +3,88 @@ import Stripe from "stripe";
 import { prisma } from "../config/prisma.js";
 import { inngest } from "../inngest/index.js";
 
-
-const stripe = new Stripe(process.env.STRIPE_SECRET_KEY as string)
-
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY as string);
 const endpointSecret = process.env.STRIPE_WEBHOOK_SECRET;
 
-export const stripeWebhook = async(request:Request , response:Response)=>{
-   let event;
-if(endpointSecret){
-  // Verify webhook signature and extract the event
-  // See https://stripe.com/docs/webhooks#verify-events for more information.
-  const sig = request.headers['stripe-signature'];
+export const stripeWebhook = async (request: Request, response: Response) => {
+  if (!endpointSecret) {
+    response.status(500).send("STRIPE_WEBHOOK_SECRET is not configured");
+    return;
+  }
+
+  const sig = request.headers["stripe-signature"];
+  let event: Stripe.Event;
 
   try {
     event = stripe.webhooks.constructEvent(request.body, sig as string, endpointSecret);
-  } catch (err) {
+  } catch (err: any) {
     response.status(400).send(`Webhook Error: ${err.message}`);
     return;
   }
 
-  // Handle the event
-  switch (event.type) {
-    case 'payment_intent.succeeded':
+  try {
+    switch (event.type) {
+      case "payment_intent.succeeded": {
         const paymentIntent = event.data.object as Stripe.PaymentIntent;
-        const paymentIntentId = paymentIntent.id;
+        const sessions = await stripe.checkout.sessions.list({
+          payment_intent: paymentIntent.id,
+          limit: 1,
+        });
 
-        const session = await stripe.checkout.sessions.list({
-            payment_intent : paymentIntentId
-        })
-        const {orderId} = session.data[0].metadata as any;
-        
+        const orderId = sessions.data[0]?.metadata?.orderId;
+        if (!orderId) break;
 
-        // Mark as paid
+        const existingOrder = await prisma.order.findUnique({ where: { id: orderId } });
+        if (!existingOrder || existingOrder.isPaid) break;
+
         const paidOrder = await prisma.order.update({
-            where: {id : orderId},
-            data : {isPaid : true}
-        })
+          where: { id: orderId },
+          data: { isPaid: true },
+        });
 
-       
-        //decrease stock
-    const orderItems = (Array.isArray(paidOrder.items)) ? paidOrder.items : [] as any[];
-    for(const item of orderItems){
-        await prisma.product.update({
-            where : {id: item.product},
-            data : {stock : {decrement : item.quantity}}
-        })
-    }
+        const orderItems = Array.isArray(paidOrder.items) ? (paidOrder.items as any[]) : [];
 
-    //send stock update event for each product in the order
-
-    for(const item of orderItems){
-        await inngest.send({name : "inventory/stock.updated" , data : {productId : item.product}})
-    }
-
-
-
-     if(paidOrder){
-        await inngest.send({name : "order/placed" , data : {orderId}})
-     }
-
-     //send stock update event for each product in the order
-
-    for(const item of orderItems){
-        await inngest.send({name : "inventory/stock.updated" , data : {productId : item.product}})
-    }
-     
-      break;
-
-
-    case 'payment_intent.canceled':
-        case  'payment_intent.payment_failed' : {
-          const paymentIntentFailure = event.data.object as Stripe.PaymentIntent;
-          const paymentIntentFailureId = paymentIntentFailure.id;
-
-          //getting session metadata
-          const sessionFailure = await stripe.checkout.sessions.list({
-            payment_intent : paymentIntentFailureId
-          })
-
-          const failureOrderId = (sessionFailure.data[0].metadata as any).orderId;
-
-          await prisma.order.delete({where : {id : failureOrderId}})
-          break;
+        for (const item of orderItems) {
+          await prisma.product.update({
+            where: { id: item.product },
+            data: { stock: { decrement: item.quantity } },
+          });
         }
-      
-      
-    default:
-      console.log(`Unhandled event type ${event.type}`);
-  }
 
-  // Return a response to acknowledge receipt of the event
-  response.json({received: true});
-}
-}
+        await inngest.send([
+          { name: "order/placed", data: { orderId } },
+          ...orderItems.map((item) => ({
+            name: "inventory/stock.updated",
+            data: { productId: item.product },
+          })),
+        ]);
+        break;
+      }
+
+      case "payment_intent.canceled":
+      case "payment_intent.payment_failed": {
+        const paymentIntent = event.data.object as Stripe.PaymentIntent;
+        const sessions = await stripe.checkout.sessions.list({
+          payment_intent: paymentIntent.id,
+          limit: 1,
+        });
+
+        const failureOrderId = sessions.data[0]?.metadata?.orderId;
+        if (!failureOrderId) break;
+
+        await prisma.order.deleteMany({
+          where: { id: failureOrderId, isPaid: false },
+        });
+        break;
+      }
+
+      default:
+        console.log(`Unhandled event type ${event.type}`);
+    }
+
+    response.json({ received: true });
+  } catch (err: any) {
+    console.error("Stripe webhook handler error:", err);
+    response.status(500).json({ message: err.message });
+  }
+};
