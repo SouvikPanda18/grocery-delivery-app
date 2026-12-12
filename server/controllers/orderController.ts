@@ -7,166 +7,104 @@ import Stripe from 'stripe'
 
 //create order
 //POST / api/orders
+export const createOrder = async(req: Request , res: Response)=>{
+    const {items, shippingAddress ,paymentMethod } = req.body;
 
-export const createOrder = async (req: Request, res: Response) => {
-    const { items, shippingAddress, paymentMethod } = req.body;
-
-    if (!Array.isArray(items) || items.length === 0) {
-        return res.status(400).json({ message: "No order items" });
+    if(!items || items.length === 0){
+        return res.status(400).json({message:"No order items"})
     }
 
-    const requestedQuantities = new Map<string, number>();
+    const productIds = items.map((i: any)=> i.product);
+    const products = await prisma.product.findMany({where:{id:{in:productIds}}})
 
-    for (const item of items) {
-        if (
-            !item.product ||
-            !Number.isInteger(item.quantity) ||
-            item.quantity <= 0
-        ) {
-            return res.status(400).json({ message: "Invalid order quantity" });
+    const productMap : Record<string, (typeof products)[0]> = {}
+
+    products.forEach((p: any)=>(productMap[p.id]= p))
+
+    //check if product is in stock
+
+    for(const item of items){
+        const product = productMap[item.product]
+        if(!product || (product.stock ?? 0) < item.quantity){
+            return res.status(404).json({message: "PRODUCT OUT OF STOCK"})
         }
-
-        const currentQuantity = requestedQuantities.get(item.product) || 0;
-        requestedQuantities.set(item.product, currentQuantity + item.quantity);
     }
-
-    const productIds = [...requestedQuantities.keys()];
-
-    let result;
-
-    try {
-        result = await prisma.$transaction(async (tx) => {
-            const products = await tx.product.findMany({
-                where: { id: { in: productIds } }
-            });
-
-            const productMap: Record<string, (typeof products)[0]> = {};
-
-            products.forEach((p) => {
-                productMap[p.id] = p;
-            });
-
-            if (products.length !== productIds.length) {
-                throw new Error("PRODUCT_NOT_FOUND");
-            }
-
-            const orderItems = productIds.map((productId) => {
-                const product = productMap[productId];
-
-                return {
-                    product: product.id,
-                    name: product.name,
-                    image: product.image,
-                    price: product.price,
-                    quantity: requestedQuantities.get(productId)!,
-                    unit: product.unit,
-                };
-            });
-
-            for (const item of orderItems) {
-                const updated = await tx.product.updateMany({
-                    where: {
-                        id: item.product,
-                        stock: { gte: item.quantity }
-                    },
-                    data: {
-                        stock: { decrement: item.quantity }
-                    }
-                });
-
-                if (updated.count === 0) {
-                    throw new Error("PRODUCT_OUT_OF_STOCK");
-                }
-            }
-
-            const subtotal = orderItems.reduce(
-                (sum, item) => sum + item.price * item.quantity,
-                0
-            );
-
-            const deliveryFee = subtotal > 29 ? 0 : 49;
-            const tax = Math.round(subtotal * 0.08 * 100) / 100;
-            const total = Math.round((subtotal + deliveryFee + tax) * 100) / 100;
-
-            const order = await tx.order.create({
-                data: {
-                    userId: req.user!.id,
-                    items: orderItems,
-                    shippingAddress,
-                    paymentMethod,
-                    subtotal,
-                    tax,
-                    total,
-                    statusHistory: [
-                        {
-                            status: "Placed",
-                            note: "Order placed successfully",
-                            timestamp: new Date()
-                        }
-                    ]
-                }
-            });
-
-            return { order, orderItems, total };
-        });
-    } catch (error) {
-        if (error instanceof Error) {
-            if (error.message === "PRODUCT_OUT_OF_STOCK") {
-                return res.status(400).json({
-                    message: "Insufficient stock for one or more products"
-                });
-            }
-
-            if (error.message === "PRODUCT_NOT_FOUND") {
-                return res.status(404).json({
-                    message: "One or more products were not found"
-                });
-            }
+    const orderItems = items.map((items : any)=>{
+        const dbProduct = productMap[items.product];
+        if(!dbProduct) throw new Error(`product ${items.product} not found`);
+        return{
+            product : dbProduct.id,
+            name : dbProduct.name,
+            image : dbProduct.image,
+            price : dbProduct.price,
+            quantity : items.quantity,
+            unit : dbProduct.unit,
         }
+    })
 
-        throw error;
-    }
+    const subtotal = orderItems.reduce((sum : number , item : any)=>
+    sum + item.price * item.quantity , 0)
+    const deliveryFee = subtotal > 29 ? 0 : 49;
+    const tax = Math.round(subtotal * 0.08 * 100) / 100;
+    const total = Math.round((subtotal + deliveryFee + tax)*100)/100;
 
-    for (const item of result.orderItems) {
-        await inngest.send({
-            name: "inventory/stock.updated",
-            data: { productIds: item.product }
-        });
-    }
+    const order = await prisma.order.create({
+        data:{
+            userId: req.user!.id,
+            items : orderItems,
+            shippingAddress,
+            paymentMethod,
+            subtotal,
+            tax,
+            total,
+            statusHistory: [{status: "Placed" , note: "Order placed succesfully" , timestamp : new Date()}]
+        }
+    })
 
-    if (paymentMethod === "card") {
-        const stripe = new Stripe(process.env.STRIPE_SECRET_KEY as string);
+    if(paymentMethod === "card"){
+     
+
+        const stripe = new Stripe(process.env.STRIPE_SECRET_KEY as string)
+
 
         const session = await stripe.checkout.sessions.create({
-            success_url: `${req.headers.origin}/orders?clearCart=true`,
-            cancel_url: `${req.headers.origin}/checkout`,
-            line_items: [
-                {
-                    price_data: {
-                        currency: "INR",
-                        product_data: {
-                            name: "Payment Groceries"
-                        },
-                        unit_amount: Math.round(result.total * 100)
-                    },
-                    quantity: 1
-                }
-            ],
-            mode: "payment",
-            metadata: { orderId: result.order.id }
-        });
+        success_url: `${req.headers.origin}/orders?clearCart=true`,
+        cancel_url: `${req.headers.origin}/checkout`,
+        line_items: [
+        {
+        price_data: {
+            currency:"INR",
+            product_data : {
+                name: "Payment Groceries"
+            },
+            unit_amount : Math.round(total * 100)
+        },
+        quantity: 1,
+    },
+  ],
+  mode: 'payment',
+  metadata : {orderId : order.id}
+   });
+     return res.json({url : session.url})
 
-        return res.json({ url: session.url });
+    }
+    res.json({order})
+
+    //decrease stock
+
+    for(const item of orderItems){
+        await prisma.product.update({
+            where : {id: item.product},
+            data : {stock : {decrement : item.quantity}}
+        })
     }
 
-    await inngest.send({
-        name: "order/placed",
-        data: { orderId: result.order.id }
-    });
-
-    return res.json({ order: result.order });
-};
-
+    //send stock update  event for each product in the order
+    for(const item of orderItems){
+        await inngest.send({name : "inventory/stock.updated" , data:{productIds : item.product}})
+    }
+    await inngest.send({name : "order/placed" , data: {orderId : order.id}})
+}
 
 //get user orders
 //GET/api/orders

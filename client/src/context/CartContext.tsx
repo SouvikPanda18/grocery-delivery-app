@@ -1,4 +1,3 @@
-
 import {
   createContext,
   useContext,
@@ -7,7 +6,6 @@ import {
   type ReactNode,
 } from "react";
 import type { CartItem, Product } from "../types";
-import toast from "react-hot-toast";
 
 interface CartContextType {
   items: CartItem[];
@@ -38,25 +36,15 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const addToCart = (product: Product, quantity = 1) => {
     setItems((prev) => {
       const existing = prev.find((item) => item.product.id === product.id);
-      const currentQuantity = existing?.quantity || 0;
-      const newQuantity = currentQuantity + quantity;
-
-      if (newQuantity > product.stock) {
-        toast.error(`Only ${product.stock} packets available in stock`);
-        return prev;
-      }
-
       if (existing) {
         return prev.map((item) =>
           item.product.id === product.id
-            ? { ...item, product, quantity: newQuantity }
+            ? { ...item, quantity: item.quantity + quantity }
             : item,
         );
       }
-
       return [...prev, { product, quantity }];
     });
-
     setIsCartOpen(true);
   };
 
@@ -69,18 +57,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
       removeFromCart(productId);
       return;
     }
-
     setItems((prev) =>
-      prev.map((item) => {
-        if (item.product.id !== productId) return item;
-
-        if (quantity > item.product.stock) {
-          toast.error(`Only ${item.product.stock} packets available in stock`);
-          return item;
-        }
-
-        return { ...item, quantity };
-      }),
+      prev.map((item) =>
+        item.product.id === productId ? { ...item, quantity } : item,
+      ),
     );
   };
 
@@ -94,7 +74,6 @@ export function CartProvider({ children }: { children: ReactNode }) {
     (sum, item) => sum + item.product.price * item.quantity,
     0,
   );
-
   return (
     <CartContext.Provider
       value={{
