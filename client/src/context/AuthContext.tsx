@@ -37,29 +37,30 @@ export function AuthProvider({children} : {children : ReactNode}){
         setLoading(false)
     },[])
 
-    
-const login = async(email: string, password: string) => {
+     
+const login = async (email: string, password: string) => {
     try {
-        const { data } = await api.post('/auth/login', { email, password })
+        const { data } = await api.post('/auth/login', { email, password });
 
-        setUser(data.user)
-        setToken(data.token)
+        setUser(data.user);
+        setToken(data.token);
 
-        localStorage.setItem("auth_token", data.token)
-        localStorage.setItem("auth_user", JSON.stringify(data.user))
+        localStorage.setItem("auth_token", data.token);
+        localStorage.setItem("auth_user", JSON.stringify(data.user));
 
-        toast.success("Login successful")
+        toast.success("Login successful");
 
-        if (data.user.role === "admin") {
-            navigate('/admin')
+        if (data.user.isAdmin) {
+            navigate('/admin');
         } else {
-            navigate('/')
+            navigate('/');
         }
 
     } catch (error: any) {
-        toast.error(error?.response?.data?.message || error?.message)
+        toast.error(error?.response?.data?.message || error?.message);
     }
-}
+};
+
 
 
      const register = async(name : string , email : string , password : string)=>{
@@ -78,12 +79,19 @@ const login = async(email: string, password: string) => {
         }
     }
 
-    const logout = () =>{
-           setUser(null)
-            setToken(null)
-            localStorage.removeItem("auth_token")
-            localStorage.removeItem("auth_user")
-    }
+    
+const logout = () => {
+    setUser(null);
+    setToken(null);
+
+    localStorage.removeItem("auth_token");
+    localStorage.removeItem("auth_user");
+    localStorage.removeItem("app_cart");
+
+    toast.success("Logged out successfully");
+    navigate('/login');
+};
+
 
     const updateUser = (userData : Partial<User>)=>{
         if(user){
