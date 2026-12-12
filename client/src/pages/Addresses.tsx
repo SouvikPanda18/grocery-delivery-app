@@ -7,6 +7,7 @@ import AddressForm from "../components/AddressForm";
 import { useAuth } from "../context/AuthContext";
 import api from "../config/api";
 import toast from "react-hot-toast";
+import type { FormEvent } from "react";
 
 const Addresses = () => {
 
@@ -70,7 +71,7 @@ const Addresses = () => {
     })
   }
 
-  const handleSubmit = async (e: React.SubmitEvent) => {
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     try {
       const coords = await getLocation()

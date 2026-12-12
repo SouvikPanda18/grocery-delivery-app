@@ -31,8 +31,8 @@ const Products = () => {
       if(category) params.set('category' , category)
       if(organic) params.set('organic' , organic)
       if(sort) params.set('sort' , sort)
-      if(sort) params.set('sort' , sort)
       if(maxPrice) params.set('maxPrice' , maxPrice)
+        if (minPrice) params.set("minPrice", minPrice);
         params.set("page" , String(page))
         params.set("limit" ,"12")
 
@@ -62,7 +62,7 @@ const Products = () => {
   const clearFilters = () => setSearchParams({});
 
   const activeCategory = categoriesData.find((c) => c.slug === category);
-  const hasFilters = category || organic || minPrice || maxPrice;
+  const hasFilters = Boolean(category || organic || minPrice || maxPrice);
 
   useEffect(() => {
     fetchProducts();
@@ -91,7 +91,6 @@ const Products = () => {
               <FilterPannel
                 categories={categoriesData}
                 category={category}
-                organic={organic}
                 minPrice={minPrice}
                 maxPrice={maxPrice}
                 updateFilter={updateFilter}
